@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🎬 导演取景器-YM</title>
+    <style>
+        /* ===== 全局重置 & 基础 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #0a0a0a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            height: 100dvh;
+            user-select: none;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            overscroll-behavior: none; /* 防止滚动导致页面下拉刷新 */
+        }
+
+        /* ===== 顶部状态栏 ===== */
+        #top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 16px;
+            background: rgba(10, 10, 10, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 20;
+            flex-shrink: 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            min-height: 44px;
+        }
+
+        #top-bar .app-title {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #f0c060;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #top-bar .app-title span {
+            font-size: 18px;
+        }
+
+        #top-bar .info-badge {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 13px;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.06);
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        #top-bar .info-badge .badge-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        #top-bar .info-badge .badge-item .label {
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 11px;
+        }
+
+        #top-bar .info-badge .badge-item .value {
+            color: #f0c060;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ===== 取景器容器 ===== */
+        #viewfinder-wrapper {
+            flex: 1;
+            position: relative;
+            background: #000;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+        }
+
+        #viewfinder {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+            overflow: hidden;
+        }
+
+        #video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform-origin: center center;
+            will-change: transform;
+            background: #111;
+        }
+
+        /* ===== 遮罩层 ===== */
+        #mask-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .mask-bar {
+            position: absolute;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.75);
+            transition: height 0.15s ease;
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+
+        .mask-bar-top {
+            top: 0;
+        }
+
+        .mask-bar-bottom {
+            bottom: 0;
+        }
+
+        .mask-bar::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: rgba(240, 192, 96, 0.3);
+        }
+
+        .mask-bar-top::after {
+            bottom: 0;
+        }
+
+        .mask-bar-bottom::after {
+            top: 0;
+        }
+
+        /* ===== 网格 Canvas ===== */
+        #grid-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 6;
+            opacity: 0.7;
+            transition: opacity 0.3s ease;
+        }
+
+        /* ===== 画幅角落标记 ===== */
+        #corner-marks {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 7;
+            opacity: 0.6;
+        }
+
+        .corner-mark {
+            position: absolute;
+            border-color: rgba(240, 192, 96, 0.7);
+            border-style: solid;
+            border-width: 0;
+            width: 24px;
+            height: 24px;
+            transition: all 0.15s ease;
+        }
+
+        .corner-mark-tl {
+            top: 0;
+            left: 0;
+            border-top-width: 2px;
+            border-left-width: 2px;
+        }
+
+        .corner-mark-tr {
+            top: 0;
+            right: 0;
+            border-top-width: 2px;
+            border-right-width: 2px;
+        }
+
+        .corner-mark-bl {
+            bottom: 0;
+            left: 0;
+            border-bottom-width: 2px;
+            border-left-width: 2px;
+        }
+
+        .corner-mark-br {
+            bottom: 0;
+            right: 0;
+            border-bottom-width: 2px;
+            border-right-width: 2px;
+        }
+
+        /* ===== 中心十字 ===== */
+        #center-cross {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 7;
+            opacity: 0.4;
+            display: none;
+        }
+
+        #center-cross .h-line,
+        #center-cross .v-line {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.6);
+        }
+
+        #center-cross .h-line {
+            width: 20px;
+            height: 1px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        #center-cross .v-line {
+            width: 1px;
+            height: 20px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        #center-cross .dot {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.5);
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        /* ===== 变焦指示器 ===== */
+        #zoom-indicator {
+            position: absolute;
+            bottom: 20px;
+            right: 16px;
+            z-index: 8;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #f0c060;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            pointer-events: none;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.3px;
+        }
+
+        #zoom-indicator span {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.4);
+            font-weight: 400;
+        }
+
+        /* ===== 底部控制栏 ===== */
+        #controls {
+            flex-shrink: 0;
+            background: rgba(10, 10, 10, 0.92);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding: 8px 12px 12px 12px;
+            z-index: 20;
+            padding-bottom: env(safe-area-inset-bottom, 12px);
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+        }
+
+        .control-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .ctrl-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 6px 12px;
+            border: none;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            touch-action: manipulation; /* 允许手势但不缩放 */
+            min-height: 38px;
+            min-width: 38px;
+            border: 1px solid transparent;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .ctrl-btn:active {
+            transform: scale(0.92);
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .ctrl-btn .icon {
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        .ctrl-btn .label {
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .ctrl-btn.active {
+            background: rgba(240, 192, 96, 0.2);
+            border-color: rgba(240, 192, 96, 0.3);
+            color: #f0c060;
+        }
+
+        .ctrl-btn.primary {
+            background: rgba(240, 192, 96, 0.15);
+            border-color: rgba(240, 192, 96, 0.2);
+            color: #f0c060;
+        }
+
+        .ctrl-btn.primary:active {
+            background: rgba(240, 192, 96, 0.3);
+        }
+
+        .ctrl-btn.danger {
+            color: #ff6b6b;
+        }
+
+        .ctrl-btn.danger:active {
+            background: rgba(255, 107, 107, 0.15);
+        }
+
+        .ctrl-btn.shutter {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.15);
+            padding: 6px 16px;
+            border-radius: 20px;
+            min-width: 60px;
+        }
+
+        .ctrl-btn.shutter .icon {
+            font-size: 20px;
+        }
+
+        .ctrl-btn.shutter:active {
+            background: rgba(240, 192, 96, 0.25);
+            border-color: #f0c060;
+        }
+
+        .aspect-group {
+            display: flex;
+            gap: 4px;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 3px;
+            border-radius: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .aspect-btn {
+            padding: 4px 10px;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            touch-action: manipulation;
+            min-height: 30px;
+            white-space: nowrap;
+        }
+
+        .aspect-btn:active {
+            transform: scale(0.92);
+        }
+
+        .aspect-btn.active {
+            background: rgba(240, 192, 96, 0.2);
+            color: #f0c060;
+            font-weight: 600;
+        }
+
+        .zoom-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 80px;
+            max-width: 180px;
+        }
+
+        .zoom-control input[type="range"] {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 3px;
+            border-radius: 2px;
+            background: rgba(255, 255, 255, 0.15);
+            outline: none;
+            transition: background 0.2s;
+            min-width: 40px;
+            touch-action: none; /* 防止触摸滑动影响页面滚动 */
+        }
+
+        .zoom-control input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #f0c060;
+            cursor: pointer;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+            transition: all 0.15s;
+        }
+
+        .zoom-control input[type="range"]::-webkit-slider-thumb:active {
+            transform: scale(1.15);
+        }
+
+        .zoom-control input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #f0c060;
+            cursor: pointer;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .zoom-control .zoom-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #f0c060;
+            min-width: 36px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ===== 镜头滚动容器 ===== */
+        #lens-scroll {
+            display: flex;
+            gap: 8px;  /* 增加间距减少误触 */
+            overflow-x: auto;
+            padding: 4px 2px 8px 2px;
+            scrollbar-width: none; /* Firefox */
+            -webkit-overflow-scrolling: touch;
+            flex-wrap: nowrap;
+            width: 100%;
+            justify-content: flex-start;
+            overscroll-behavior: none; /* 防止滚动到边界触发页面刷新 */
+            touch-action: pan-x; /* 仅允许水平滚动 */
+            -ms-overflow-style: none;
+        }
+        #lens-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* 镜头按钮 - 优化触摸区域 */
+        .lens-btn {
+            flex-shrink: 0;
+            padding: 8px 14px;  /* 增大内边距，扩大点击区域 */
+            min-height: 38px;   /* 确保足够的触摸目标 */
+            min-width: 56px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 13px;
+            font-weight: 500;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            touch-action: none; /* 禁止触摸滚动，仅响应点击 */
+            -webkit-touch-callout: none;
+            user-select: none;
+            white-space: nowrap;
+            text-align: center;
+            line-height: 1.2;
+        }
+
+        .lens-btn:active {
+            transform: scale(0.94);
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .lens-btn.active {
+            background: rgba(240, 192, 96, 0.25);
+            border-color: rgba(240, 192, 96, 0.4);
+            color: #f0c060;
+            box-shadow: 0 0 12px rgba(240, 192, 96, 0.15);
+        }
+
+        /* 其他控制按钮也增强触摸 */
+        .ctrl-btn, .aspect-btn, .lens-btn {
+            touch-action: manipulation;
+            -webkit-touch-callout: none;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 10px 24px;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            z-index: 100;
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        #toast .emoji {
+            margin-right: 8px;
+        }
+
+        #error-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 30;
+            padding: 30px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        #error-overlay .icon-big {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        #error-overlay h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #fff;
+        }
+
+        #error-overlay p {
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.6);
+            max-width: 280px;
+            line-height: 1.5;
+        }
+
+        #error-overlay .retry-btn {
+            margin-top: 20px;
+            padding: 10px 32px;
+            border: none;
+            border-radius: 12px;
+            background: #f0c060;
+            color: #0a0a0a;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #error-overlay .retry-btn:active {
+            transform: scale(0.95);
+        }
+
+        @media (max-width: 480px) {
+            #top-bar .info-badge {
+                font-size: 11px;
+                padding: 3px 10px;
+                gap: 8px;
+            }
+            #top-bar .app-title {
+                font-size: 14px;
+            }
+            .ctrl-btn {
+                font-size: 12px;
+                padding: 5px 10px;
+                min-height: 34px;
+                min-width: 34px;
+            }
+            .ctrl-btn .label {
+                font-size: 10px;
+            }
+            .aspect-btn {
+                font-size: 10px;
+                padding: 3px 8px;
+                min-height: 26px;
+            }
+            .lens-btn {
+                font-size: 12px;
+                padding: 6px 12px;
+                min-height: 34px;
+                min-width: 48px;
+            }
+            .zoom-control {
+                max-width: 120px;
+            }
+            .zoom-control .zoom-label {
+                font-size: 12px;
+                min-width: 30px;
+            }
+            #controls {
+                padding: 6px 8px 10px 8px;
+            }
+            .control-row {
+                gap: 4px;
+            }
+            .corner-mark {
+                width: 18px;
+                height: 18px;
+            }
+            #zoom-indicator {
+                font-size: 11px;
+                padding: 3px 8px;
+                bottom: 14px;
+                right: 12px;
+            }
+            #toast {
+                font-size: 13px;
+                padding: 8px 18px;
+                bottom: 80px;
+            }
+            #lens-scroll {
+                gap: 6px;
+                padding: 4px 2px;
+            }
+        }
+
+        @media (orientation: landscape) and (max-height: 500px) {
+            #top-bar {
+                padding: 4px 12px;
+                min-height: 36px;
+            }
+            #top-bar .app-title {
+                font-size: 13px;
+            }
+            #controls {
+                padding: 4px 8px 6px 8px;
+            }
+            .ctrl-btn {
+                min-height: 30px;
+                padding: 4px 8px;
+                font-size: 11px;
+            }
+            .aspect-btn {
+                min-height: 22px;
+                padding: 2px 6px;
+                font-size: 9px;
+            }
+            .lens-btn {
+                min-height: 28px;
+                padding: 4px 10px;
+                font-size: 11px;
+                min-width: 40px;
+            }
+            .control-row {
+                margin-bottom: 3px;
+            }
+            #zoom-indicator {
+                bottom: 10px;
+                right: 10px;
+                font-size: 10px;
+                padding: 2px 6px;
+            }
+        }
+
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 0.6;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+
+        #loading-text {
+            position: absolute;
+            bottom: 30%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 14px;
+            z-index: 2;
+            animation: pulse 1.5s ease-in-out infinite;
+            pointer-events: none;
+            letter-spacing: 1px;
+        }
+
+        #viewfinder {
+            border-radius: 0;
+        }
+
+        @supports (padding: max(0px)) {
+            #controls {
+                padding-bottom: max(12px, env(safe-area-inset-bottom));
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="top-bar">
+        <div class="app-title">
+            <span>🎬</span> 导演取景器-YM
+        </div>
+        <div class="info-badge">
+            <div class="badge-item">
+                <span class="label">比例</span>
+                <span class="value" id="display-aspect">2.35:1</span>
+            </div>
+            <div class="badge-item">
+                <span class="label">焦距</span>
+                <span class="value" id="display-focal">24mm</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="viewfinder-wrapper">
+        <div id="viewfinder">
+            <video id="video" autoplay playsinline muted></video>
+            <div id="loading-text">📷 正在启动摄像头...</div>
+
+            <div id="mask-overlay">
+                <div class="mask-bar mask-bar-top" id="mask-top"></div>
+                <div class="mask-bar mask-bar-bottom" id="mask-bottom"></div>
+            </div>
+
+            <canvas id="grid-canvas"></canvas>
+
+            <div id="corner-marks">
+                <div class="corner-mark corner-mark-tl"></div>
+                <div class="corner-mark corner-mark-tr"></div>
+                <div class="corner-mark corner-mark-bl"></div>
+                <div class="corner-mark corner-mark-br"></div>
+            </div>
+
+            <div id="center-cross">
+                <div class="h-line"></div>
+                <div class="v-line"></div>
+                <div class="dot"></div>
+            </div>
+
+            <div id="zoom-indicator">
+                <span>变焦</span> <span id="zoom-value">1.0</span>×
+            </div>
+
+            <div id="error-overlay" style="display:none;">
+                <div class="icon-big">📷</div>
+                <h2>无法访问摄像头</h2>
+                <p>请允许浏览器访问摄像头权限，或检查是否有其他应用正在使用摄像头。</p>
+                <button class="retry-btn" id="retry-btn">重试</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="controls">
+        <!-- 第一行：画幅比例 -->
+        <div class="control-row">
+            <div class="aspect-group" id="aspect-group">
+                <button class="aspect-btn" data-aspect="2.39:1">2.39:1</button>
+                <button class="aspect-btn active" data-aspect="2.35:1">2.35:1</button>
+                <button class="aspect-btn" data-aspect="1.85:1">1.85:1</button>
+                <button class="aspect-btn" data-aspect="16:9">16:9</button>
+                <button class="aspect-btn" data-aspect="4:3">4:3</button>
+                <button class="aspect-btn" data-aspect="3:2">3:2</button>
+                <button class="aspect-btn" data-aspect="1:1">1:1</button>
+            </div>
+        </div>
+
+        <!-- 第二行：工具 + 变焦滑块 -->
+        <div class="control-row">
+            <button class="ctrl-btn active" id="grid-toggle" title="切换网格">
+                <span class="icon">▦</span>
+                <span class="label">网格</span>
+            </button>
+
+            <button class="ctrl-btn" id="grid-style-toggle" title="切换网格样式">
+                <span class="icon">⊹</span>
+                <span class="label" id="grid-style-label">三分</span>
+            </button>
+
+            <button class="ctrl-btn" id="cross-toggle" title="中心十字">
+                <span class="icon">✚</span>
+                <span class="label">十字</span>
+            </button>
+
+            <div class="zoom-control">
+                <input type="range" id="zoom-slider" min="0.5" max="5" step="0.01" value="1">
+                <span class="zoom-label" id="zoom-label">1.0×</span>
+            </div>
+
+            <button class="ctrl-btn" id="camera-toggle" title="切换摄像头">
+                <span class="icon">⟳</span>
+                <span class="label">翻转</span>
+            </button>
+
+            <button class="ctrl-btn shutter primary" id="capture-btn">
+                <span class="icon">◉</span>
+                <span class="label">截图</span>
+            </button>
+        </div>
+
+        <!-- 第三行：镜头群（水平滚动） -->
+        <div class="control-row" style="justify-content: flex-start; overflow: hidden; padding: 0 2px;">
+            <div id="lens-scroll"></div>
+        </div>
+    </div>
+
+    <div id="toast">
+        <span class="emoji">✅</span> <span id="toast-msg">已保存</span>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            // ---- DOM ----
+            const video = document.getElementById('video');
+            const gridCanvas = document.getElementById('grid-canvas');
+            const maskTop = document.getElementById('mask-top');
+            const maskBottom = document.getElementById('mask-bottom');
+            const zoomSlider = document.getElementById('zoom-slider');
+            const zoomLabel = document.getElementById('zoom-label');
+            const zoomValue = document.getElementById('zoom-value');
+            const displayAspect = document.getElementById('display-aspect');
+            const displayFocal = document.getElementById('display-focal');
+            const captureBtn = document.getElementById('capture-btn');
+            const cameraToggle = document.getElementById('camera-toggle');
+            const gridToggle = document.getElementById('grid-toggle');
+            const gridStyleToggle = document.getElementById('grid-style-toggle');
+            const gridStyleLabel = document.getElementById('grid-style-label');
+            const crossToggle = document.getElementById('cross-toggle');
+            const centerCross = document.getElementById('center-cross');
+            const errorOverlay = document.getElementById('error-overlay');
+            const retryBtn = document.getElementById('retry-btn');
+            const loadingText = document.getElementById('loading-text');
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            const viewfinder = document.getElementById('viewfinder');
+            const aspectBtns = document.querySelectorAll('.aspect-btn');
+            const lensScroll = document.getElementById('lens-scroll');
+
+            // ---- 常量 ----
+            const SETTINGS_KEY = 'director_viewfinder_settings';
+            const BASE_FOCAL = 24; // 基础焦距 (mm)，对应 1x 变焦
+            const ASPECTS = {
+                '2.39:1': { w: 2.39, h: 1 },
+                '2.35:1': { w: 2.35, h: 1 },
+                '1.85:1': { w: 1.85, h: 1 },
+                '16:9': { w: 16, h: 9 },
+                '4:3': { w: 4, h: 3 },
+                '3:2': { w: 3, h: 2 },
+                '1:1': { w: 1, h: 1 },
+            };
+            const GRID_STYLES = ['thirds', 'golden', 'cross'];
+            const GRID_LABELS = ['三分', '黄金', '十字'];
+            const DEFAULT_ASPECT = '2.35:1';
+
+            // ---- 完整的镜头群 (焦距列表，单位mm) ----
+            const LENS_FOCALS = [
+                12, 14, 16, 18, 20, 24, 28, 30, 35, 40, 50, 55, 60, 70, 85, 90, 100, 105, 120, 135,
+                150, 180, 200, 250, 300, 350, 400, 500, 600, 800
+            ];
+
+            // ---- 状态 ----
+            const state = {
+                stream: null,
+                facingMode: 'environment',
+                aspectLabel: DEFAULT_ASPECT,
+                zoom: 1,
+                gridEnabled: true,
+                gridStyle: 'thirds',
+                crossEnabled: false,
+                isCapturing: false,
+                isReady: false,
+            };
+
+            // 辅助
+            function getAspect() {
+                return ASPECTS[state.aspectLabel] || ASPECTS[DEFAULT_ASPECT];
+            }
+
+            function getFocalLength() {
+                return Math.round(BASE_FOCAL * state.zoom);
+            }
+
+            // ---- 存储 ----
+            function saveSettings() {
+                try {
+                    const data = {
+                        aspectLabel: state.aspectLabel,
+                        zoom: state.zoom,
+                        gridEnabled: state.gridEnabled,
+                        gridStyle: state.gridStyle,
+                        crossEnabled: state.crossEnabled,
+                        facingMode: state.facingMode,
+                    };
+                    localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
+                } catch (e) { /* ignore */ }
+            }
+
+            function loadSettings() {
+                try {
+                    const raw = localStorage.getItem(SETTINGS_KEY);
+                    if (!raw) return false;
+                    const data = JSON.parse(raw);
+                    if (data.aspectLabel && ASPECTS[data.aspectLabel]) {
+                        state.aspectLabel = data.aspectLabel;
+                    }
+                    if (typeof data.zoom === 'number' && data.zoom >= 0.5 && data.zoom <= 5) {
+                        state.zoom = data.zoom;
+                    }
+                    if (typeof data.gridEnabled === 'boolean') {
+                        state.gridEnabled = data.gridEnabled;
+                    }
+                    if (data.gridStyle && GRID_STYLES.includes(data.gridStyle)) {
+                        state.gridStyle = data.gridStyle;
+                    }
+                    if (typeof data.crossEnabled === 'boolean') {
+                        state.crossEnabled = data.crossEnabled;
+                    }
+                    if (data.facingMode && (data.facingMode === 'environment' || data.facingMode === 'user')) {
+                        state.facingMode = data.facingMode;
+                    }
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            // ---- UI 更新 ----
+            function applySettingsToUI() {
+                aspectBtns.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.aspect === state.aspectLabel);
+                });
+
+                gridToggle.classList.toggle('active', state.gridEnabled);
+
+                const idx = GRID_STYLES.indexOf(state.gridStyle);
+                gridStyleLabel.textContent = idx >= 0 ? GRID_LABELS[idx] : '三分';
+
+                crossToggle.classList.toggle('active', state.crossEnabled);
+                centerCross.style.display = state.crossEnabled ? 'block' : 'none';
+
+                zoomSlider.value = state.zoom;
+                const zStr = state.zoom.toFixed(1);
+                zoomLabel.textContent = zStr + '×';
+                zoomValue.textContent = zStr;
+
+                displayAspect.textContent = state.aspectLabel;
+
+                const focal = getFocalLength();
+                displayFocal.textContent = focal + 'mm';
+
+                video.style.transform = `scale(${state.zoom})`;
+                video.style.transformOrigin = 'center center';
+
+                renderLensButtons();
+            }
+
+            // ---- 渲染镜头按钮（水平滚动） ----
+            function renderLensButtons() {
+                lensScroll.innerHTML = '';
+                LENS_FOCALS.forEach(focal => {
+                    const btn = document.createElement('button');
+                    btn.className = 'lens-btn';
+                    const zoomVal = focal / BASE_FOCAL;
+                    if (Math.abs(state.zoom - zoomVal) < 0.01) {
+                        btn.classList.add('active');
+                    }
+                    btn.textContent = focal + 'mm';
+                    // 使用 pointerdown 和 click 双重确保响应，并阻止滚动
+                    const handler = function(e) {
+                        e.preventDefault(); // 阻止可能触发的默认行为（如滚动、选中）
+                        const f = parseInt(btn.textContent);
+                        if (isNaN(f)) return;
+                        state.zoom = f / BASE_FOCAL;
+                        state.zoom = Math.min(5, Math.max(0.5, state.zoom));
+                        applySettingsToUI();
+                        updateViewfinder();
+                        saveSettings();
+                        // 滚动到该按钮使其可见
+                        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    };
+                    btn.addEventListener('click', handler);
+                    btn.addEventListener('touchstart', function(e) {
+                        // 仅阻止默认行为，但不阻止事件传播，让 click 也触发
+                        e.preventDefault();
+                    }, { passive: false });
+                    // 额外防止长按菜单
+                    btn.addEventListener('contextmenu', e => e.preventDefault());
+                    lensScroll.appendChild(btn);
+                });
+                // 滚动到当前选中的按钮
+                const activeBtn = lensScroll.querySelector('.lens-btn.active');
+                if (activeBtn) {
+                    setTimeout(() => {
+                        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    }, 50);
+                }
+            }
+
+            // ---- 取景器更新 ----
+            function updateViewfinder() {
+                const rect = viewfinder.getBoundingClientRect();
+                const vw = rect.width;
+                const vh = rect.height;
+                if (vw === 0 || vh === 0) return;
+
+                const aspect = getAspect();
+                const ratio = aspect.w / aspect.h;
+                let displayW, displayH;
+                if (vw / vh > ratio) {
+                    displayH = vh;
+                    displayW = vh * ratio;
+                } else {
+                    displayW = vw;
+                    displayH = vw / ratio;
+                }
+
+                const maskH = (vh - displayH) / 2;
+                maskTop.style.height = maskH + 'px';
+                maskBottom.style.height = maskH + 'px';
+
+                const cornerMarks = document.getElementById('corner-marks');
+                const topOffset = maskH;
+                const leftOffset = (vw - displayW) / 2;
+                const bottomOffset = vh - maskH;
+                const rightOffset = vw - (vw - displayW) / 2;
+                const markSize = Math.min(displayW, displayH) * 0.04 + 8;
+                const marks = cornerMarks.querySelectorAll('.corner-mark');
+                marks.forEach(m => {
+                    m.style.width = markSize + 'px';
+                    m.style.height = markSize + 'px';
+                });
+                const tl = cornerMarks.querySelector('.corner-mark-tl');
+                const tr = cornerMarks.querySelector('.corner-mark-tr');
+                const bl = cornerMarks.querySelector('.corner-mark-bl');
+                const br = cornerMarks.querySelector('.corner-mark-br');
+                tl.style.top = topOffset + 'px';
+                tl.style.left = leftOffset + 'px';
+                tr.style.top = topOffset + 'px';
+                tr.style.right = (vw - rightOffset) + 'px';
+                bl.style.bottom = (vh - bottomOffset) + 'px';
+                bl.style.left = leftOffset + 'px';
+                br.style.bottom = (vh - bottomOffset) + 'px';
+                br.style.right = (vw - rightOffset) + 'px';
+
+                const crossX = leftOffset + displayW / 2;
+                const crossY = topOffset + displayH / 2;
+                centerCross.style.left = crossX + 'px';
+                centerCross.style.top = crossY + 'px';
+                centerCross.style.transform = 'translate(-50%, -50%)';
+
+                drawGrid(displayW, displayH, leftOffset, topOffset);
+            }
+
+            function drawGrid(displayW, displayH, offsetX, offsetY) {
+                const canvas = gridCanvas;
+                const rect = viewfinder.getBoundingClientRect();
+                canvas.width = rect.width * window.devicePixelRatio;
+                canvas.height = rect.height * window.devicePixelRatio;
+                canvas.style.width = rect.width + 'px';
+                canvas.style.height = rect.height + 'px';
+
+                const ctx = canvas.getContext('2d');
+                const dpr = window.devicePixelRatio;
+                ctx.scale(dpr, dpr);
+                ctx.clearRect(0, 0, rect.width, rect.height);
+
+                if (!state.gridEnabled) return;
+
+                const style = state.gridStyle;
+                const w = displayW;
+                const h = displayH;
+                const x0 = offsetX;
+                const y0 = offsetY;
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = 1;
+
+                if (style === 'thirds') {
+                    const stepX = w / 3;
+                    const stepY = h / 3;
+                    for (let i = 1; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.moveTo(x0 + i * stepX, y0);
+                        ctx.lineTo(x0 + i * stepX, y0 + h);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(x0, y0 + i * stepY);
+                        ctx.lineTo(x0 + w, y0 + i * stepY);
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+                    for (let i = 1; i < 3; i++) {
+                        for (let j = 1; j < 3; j++) {
+                            ctx.beginPath();
+                            ctx.arc(x0 + i * stepX, y0 + j * stepY, 3, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                } else if (style === 'golden') {
+                    const phi = 0.618;
+                    const gx1 = x0 + w * phi;
+                    const gx2 = x0 + w * (1 - phi);
+                    const gy1 = y0 + h * phi;
+                    const gy2 = y0 + h * (1 - phi);
+                    ctx.strokeStyle = 'rgba(255, 215, 100, 0.35)';
+                    [
+                        [gx1, y0, gx1, y0 + h],
+                        [gx2, y0, gx2, y0 + h],
+                        [x0, gy1, x0 + w, gy1],
+                        [x0, gy2, x0 + w, gy2]
+                    ].forEach(([x1, y1, x2, y2]) => {
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.stroke();
+                    });
+                    ctx.fillStyle = 'rgba(255, 215, 100, 0.3)';
+                    [
+                        [gx1, gy1],
+                        [gx1, gy2],
+                        [gx2, gy1],
+                        [gx2, gy2]
+                    ].forEach(([px, py]) => {
+                        ctx.beginPath();
+                        ctx.arc(px, py, 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                    const subPhi = 0.382;
+                    const sx1 = x0 + w * subPhi;
+                    const sx2 = x0 + w * (1 - subPhi);
+                    const sy1 = y0 + h * subPhi;
+                    const sy2 = y0 + h * (1 - subPhi);
+                    [
+                        [sx1, y0, sx1, y0 + h],
+                        [sx2, y0, sx2, y0 + h],
+                        [x0, sy1, x0 + w, sy1],
+                        [x0, sy2, x0 + w, sy2]
+                    ].forEach(([x1, y1, x2, y2]) => {
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.stroke();
+                    });
+                } else if (style === 'cross') {
+                    const cx = x0 + w / 2;
+                    const cy = y0 + h / 2;
+                    const len = Math.min(w, h) * 0.12;
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - len, cy);
+                    ctx.lineTo(cx + len, cy);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy - len);
+                    ctx.lineTo(cx, cy + len);
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x0, y0, w, h);
+            }
+
+            // ---- 摄像头 ----
+            async function initCamera(facingMode) {
+                try {
+                    if (state.stream) {
+                        state.stream.getTracks().forEach(t => t.stop());
+                        state.stream = null;
+                    }
+                    const constraints = {
+                        video: {
+                            facingMode: facingMode || state.facingMode,
+                            width: { ideal: 1920 },
+                            height: { ideal: 1080 },
+                        },
+                        audio: false,
+                    };
+                    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    state.stream = stream;
+                    video.srcObject = stream;
+                    await video.play();
+                    state.isReady = true;
+                    errorOverlay.style.display = 'none';
+                    loadingText.style.display = 'none';
+                    applySettingsToUI();
+                    updateViewfinder();
+                    saveSettings();
+                    return true;
+                } catch (err) {
+                    console.error('Camera error:', err);
+                    errorOverlay.style.display = 'flex';
+                    loadingText.style.display = 'none';
+                    state.isReady = false;
+                    return false;
+                }
+            }
+
+            // ---- 截图 ----
+            async function capture() {
+                if (state.isCapturing || !state.isReady) return;
+                state.isCapturing = true;
+                try {
+                    const rect = viewfinder.getBoundingClientRect();
+                    const canvas = document.createElement('canvas');
+                    const dpr = 2;
+                    canvas.width = rect.width * dpr;
+                    canvas.height = rect.height * dpr;
+                    const ctx = canvas.getContext('2d');
+                    ctx.scale(dpr, dpr);
+
+                    const vw = rect.width,
+                        vh = rect.height;
+                    const vidRatio = video.videoWidth / video.videoHeight;
+                    let sx, sy, sw, sh;
+                    if (vw / vh > vidRatio) {
+                        sh = vh;
+                        sw = vh * vidRatio;
+                        sx = (vw - sw) / 2;
+                        sy = 0;
+                    } else {
+                        sw = vw;
+                        sh = vw / vidRatio;
+                        sx = 0;
+                        sy = (vh - sh) / 2;
+                    }
+                    const zoom = state.zoom;
+                    const cx = sx + sw / 2,
+                        cy = sy + sh / 2;
+                    const zsw = sw / zoom,
+                        zsh = sh / zoom;
+                    const zsx = cx - zsw / 2,
+                        zsy = cy - zsh / 2;
+
+                    ctx.drawImage(video, zsx, zsy, zsw, zsh, 0, 0, vw, vh);
+
+                    const maskH = parseFloat(maskTop.style.height) || 0;
+                    const maskH2 = parseFloat(maskBottom.style.height) || 0;
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+                    ctx.fillRect(0, 0, vw, maskH);
+                    ctx.fillRect(0, vh - maskH2, vw, maskH2);
+
+                    if (state.gridEnabled) {
+                        const style = state.gridStyle;
+                        const x0 = (vw - (vw - maskH * 2)) / 2;
+                        const y0 = maskH;
+                        const w = vw - maskH * 2;
+                        const h = vh - maskH - maskH2;
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                        ctx.lineWidth = 1;
+                        if (style === 'thirds') {
+                            const stepX = w / 3,
+                                stepY = h / 3;
+                            for (let i = 1; i < 3; i++) {
+                                ctx.beginPath();
+                                ctx.moveTo(x0 + i * stepX, y0);
+                                ctx.lineTo(x0 + i * stepX, y0 + h);
+                                ctx.stroke();
+                                ctx.beginPath();
+                                ctx.moveTo(x0, y0 + i * stepY);
+                                ctx.lineTo(x0 + w, y0 + i * stepY);
+                                ctx.stroke();
+                            }
+                            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                            for (let i = 1; i < 3; i++)
+                                for (let j = 1; j < 3; j++) {
+                                    ctx.beginPath();
+                                    ctx.arc(x0 + i * stepX, y0 + j * stepY, 3, 0, Math.PI * 2);
+                                    ctx.fill();
+                                }
+                        } else if (style === 'golden') {
+                            const phi = 0.618;
+                            const gx1 = x0 + w * phi,
+                                gx2 = x0 + w * (1 - phi);
+                            const gy1 = y0 + h * phi,
+                                gy2 = y0 + h * (1 - phi);
+                            ctx.strokeStyle = 'rgba(255, 215, 100, 0.35)';
+                            [
+                                [gx1, y0, gx1, y0 + h],
+                                [gx2, y0, gx2, y0 + h],
+                                [x0, gy1, x0 + w, gy1],
+                                [x0, gy2, x0 + w, gy2]
+                            ].forEach(([x1, y1, x2, y2]) => {
+                                ctx.beginPath();
+                                ctx.moveTo(x1, y1);
+                                ctx.lineTo(x2, y2);
+                                ctx.stroke();
+                            });
+                            ctx.fillStyle = 'rgba(255, 215, 100, 0.3)';
+                            [
+                                [gx1, gy1],
+                                [gx1, gy2],
+                                [gx2, gy1],
+                                [gx2, gy2]
+                            ].forEach(([px, py]) => {
+                                ctx.beginPath();
+                                ctx.arc(px, py, 4, 0, Math.PI * 2);
+                                ctx.fill();
+                            });
+                        } else if (style === 'cross') {
+                            const cx2 = x0 + w / 2,
+                                cy2 = y0 + h / 2;
+                            const len = Math.min(w, h) * 0.12;
+                            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                            ctx.lineWidth = 1.5;
+                            ctx.beginPath();
+                            ctx.moveTo(cx2 - len, cy2);
+                            ctx.lineTo(cx2 + len, cy2);
+                            ctx.stroke();
+                            ctx.beginPath();
+                            ctx.moveTo(cx2, cy2 - len);
+                            ctx.lineTo(cx2, cy2 + len);
+                            ctx.stroke();
+                            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                            ctx.beginPath();
+                            ctx.arc(cx2, cy2, 3, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+
+                    const markSize = Math.min(vw, vh) * 0.035 + 8;
+                    const margin = 12;
+                    const top = maskH + margin,
+                        bottom = vh - maskH2 - margin;
+                    const left = (vw - (vw - maskH * 2)) / 2 + margin;
+                    const right = vw - (vw - (vw - maskH * 2)) / 2 - margin;
+                    ctx.strokeStyle = 'rgba(240, 192, 96, 0.6)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(left, top + markSize);
+                    ctx.lineTo(left, top);
+                    ctx.lineTo(left + markSize, top);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(right - markSize, top);
+                    ctx.lineTo(right, top);
+                    ctx.lineTo(right, top + markSize);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(left, bottom - markSize);
+                    ctx.lineTo(left, bottom);
+                    ctx.lineTo(left + markSize, bottom);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(right - markSize, bottom);
+                    ctx.lineTo(right, bottom);
+                    ctx.lineTo(right, bottom - markSize);
+                    ctx.stroke();
+
+                    if (state.crossEnabled) {
+                        const cx2 = (vw - maskH * 2) / 2 + maskH;
+                        const cy2 = (vh - maskH - maskH2) / 2 + maskH;
+                        const len = Math.min(vw, vh) * 0.05;
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(cx2 - len, cy2);
+                        ctx.lineTo(cx2 + len, cy2);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(cx2, cy2 - len);
+                        ctx.lineTo(cx2, cy2 + len);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                        ctx.beginPath();
+                        ctx.arc(cx2, cy2, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                    ctx.font = '12px -apple-system, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'bottom';
+                    const focal = getFocalLength();
+                    ctx.fillText(`${state.aspectLabel}  ${focal}mm  ${state.zoom.toFixed(1)}×  🎬`, vw - 16, vh - 12);
+
+                    const link = document.createElement('a');
+                    link.download =
+                        `取景器_${state.aspectLabel}_${focal}mm_${Date.now()}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    showToast('截图已保存', '📸');
+                } catch (err) {
+                    console.error('Capture error:', err);
+                    showToast('截图失败', '❌');
+                }
+                state.isCapturing = false;
+            }
+
+            // ---- Toast ----
+            function showToast(msg, emoji = '✅') {
+                toastMsg.textContent = msg;
+                toast.querySelector('.emoji').textContent = emoji;
+                toast.classList.add('show');
+                clearTimeout(toast._timer);
+                toast._timer = setTimeout(() => {
+                    toast.classList.remove('show');
+                }, 2200);
+            }
+
+            // ---- 事件绑定 ----
+            aspectBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const label = this.dataset.aspect;
+                    if (!ASPECTS[label]) return;
+                    state.aspectLabel = label;
+                    applySettingsToUI();
+                    updateViewfinder();
+                    saveSettings();
+                });
+            });
+
+            zoomSlider.addEventListener('input', function() {
+                state.zoom = parseFloat(this.value);
+                applySettingsToUI();
+                updateViewfinder();
+                saveSettings();
+            });
+
+            captureBtn.addEventListener('click', capture);
+
+            cameraToggle.addEventListener('click', async function() {
+                const newMode = state.facingMode === 'environment' ? 'user' : 'environment';
+                state.facingMode = newMode;
+                await initCamera(newMode);
+            });
+
+            gridToggle.addEventListener('click', function() {
+                state.gridEnabled = !state.gridEnabled;
+                this.classList.toggle('active');
+                updateViewfinder();
+                saveSettings();
+            });
+
+            let gridStyleIndex = GRID_STYLES.indexOf(state.gridStyle);
+            gridStyleToggle.addEventListener('click', function() {
+                gridStyleIndex = (gridStyleIndex + 1) % GRID_STYLES.length;
+                state.gridStyle = GRID_STYLES[gridStyleIndex];
+                gridStyleLabel.textContent = GRID_LABELS[gridStyleIndex];
+                if (!state.gridEnabled) {
+                    state.gridEnabled = true;
+                    gridToggle.classList.add('active');
+                }
+                updateViewfinder();
+                saveSettings();
+            });
+
+            crossToggle.addEventListener('click', function() {
+                state.crossEnabled = !state.crossEnabled;
+                this.classList.toggle('active');
+                centerCross.style.display = state.crossEnabled ? 'block' : 'none';
+                updateViewfinder();
+                saveSettings();
+            });
+
+            retryBtn.addEventListener('click', function() {
+                initCamera(state.facingMode);
+            });
+
+            let resizeTimer;
+            window.addEventListener('resize', function() {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    if (state.isReady) updateViewfinder();
+                }, 100);
+            });
+
+            window.addEventListener('orientationchange', function() {
+                setTimeout(() => {
+                    if (state.isReady) updateViewfinder();
+                }, 300);
+            });
+
+            // ---- 启动 ----
+            async function start() {
+                loadSettings();
+                applySettingsToUI();
+                await initCamera(state.facingMode);
+            }
+
+            start();
+
+            // ---- 快捷键 ----
+            document.addEventListener('keydown', (e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    capture();
+                }
+                if (e.key === 'c' || e.key === 'C') {
+                    cameraToggle.click();
+                }
+            });
+
+            window.__viewfinder = { state, updateViewfinder, capture, initCamera, saveSettings, loadSettings };
+
+        })();
+    </script>
+
+</body>
+</html>
